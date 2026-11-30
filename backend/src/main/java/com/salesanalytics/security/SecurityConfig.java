@@ -86,7 +86,7 @@ public class SecurityConfig {
                         .username(u.getEmail())
                         .password(u.getPasswordHash())
                         .roles(u.getRole().toUpperCase())
-                        .disabled(!u.isVerified())
+                        .disabled(false)
                         .build();
             }
             String key = username.toLowerCase();

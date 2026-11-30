@@ -4,12 +4,15 @@ import com.salesanalytics.dto.AnalyticsSummaryDTO;
 import com.salesanalytics.dto.ApiResponse;
 import com.salesanalytics.dto.CategorySalesDTO;
 import com.salesanalytics.dto.MonthlyRevenueDTO;
+import com.salesanalytics.config.CacheConfig;
 import com.salesanalytics.service.AnalyticsService;
 import com.salesanalytics.service.ReportExportService;
+import org.springframework.cache.CacheManager;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -23,10 +26,18 @@ public class AnalyticsController {
 
     private final AnalyticsService analyticsService;
     private final ReportExportService reportExportService;
+    private final CacheManager cacheManager;
 
-    public AnalyticsController(AnalyticsService analyticsService, ReportExportService reportExportService) {
+    public AnalyticsController(AnalyticsService analyticsService, ReportExportService reportExportService, CacheManager cacheManager) {
         this.analyticsService = analyticsService;
         this.reportExportService = reportExportService;
+        this.cacheManager = cacheManager;
+    }
+
+    @PostMapping("/cache/evict")
+    public ResponseEntity<ApiResponse<String>> evictCache() {
+        CacheConfig.evictAll(cacheManager);
+        return ResponseEntity.ok(ApiResponse.ok("All caches evicted", "EVICTED"));
     }
 
     @GetMapping("/summary")

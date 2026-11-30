@@ -117,18 +117,17 @@ public class AuthController {
         user.setEmail(email);
         user.setPasswordHash(passwordEncoder.encode(password));
         user.setRole(role);
-        user.setVerified(false);
+        user.setVerified(true);
+        user.setLastLoginAt(LocalDateTime.now());
         user.resetFailedAttempts();
         userRepository.save(user);
 
-        otpService.sendOtp(email, "REGISTER", fullName);
-        String masked = otpService.maskEmail(email);
-        return ResponseEntity.ok(ApiResponse.ok("Verification OTP sent to " + masked, Map.of(
-                "otpRequired", true,
-                "purpose", "REGISTER",
-                "email", email,
-                "maskedEmail", masked,
-                "expiresInSeconds", 300
+        String token = jwtService.generateToken(user.getEmail(), user.getRole());
+        return ResponseEntity.ok(ApiResponse.ok("Account created & signed in", Map.of(
+                "otpRequired", false,
+                "token", token,
+                "username", user.getEmail(),
+                "role", user.getRole()
         )));
     }
 

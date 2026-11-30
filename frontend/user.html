@@ -1164,7 +1164,7 @@ async function handleRegister() {
   const btn = document.getElementById('regBtn');
   errEl.style.display = 'none';
   if (!name || !email || pass.length < 8) { showErr(errEl, !name || !email ? 'All fields are required.' : 'Password must be at least 8 characters.'); return; }
-  btn.disabled = true; btn.textContent = 'Sending OTP…';
+  btn.disabled = true; btn.textContent = 'Creating Account…';
   try {
     const r = await postJsonWithWakeRetry(API + '/auth/register', { fullName: name, email, password: pass, role: 'USER' });
     const j = await r.json();
@@ -1173,6 +1173,12 @@ async function handleRegister() {
       otpState = { purpose: 'REGISTER', email: j.data.email, name };
       document.getElementById('otpEmailMask').textContent = j.data.maskedEmail;
       showOtpStep();
+    } else if (j.data?.token) {
+      localStorage.setItem('user_token', j.data.token);
+      const me = await apiFetch('/auth/me');
+      currentUser = me.data;
+      showToast('Welcome, ' + (currentUser.fullName || currentUser.username).split(' ')[0] + '! 🎉', 'success');
+      onLoginSuccess();
     }
   } catch(e) { showErr(errEl, e.message); }
   finally { btn.disabled = false; btn.textContent = 'Create Account →'; }

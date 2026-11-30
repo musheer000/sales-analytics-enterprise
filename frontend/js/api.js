@@ -73,7 +73,12 @@ const SalesAPI = {
         if (!res.ok || !json.success) {
             throw new Error(json.message || 'Registration failed.');
         }
-        return json.data;
+        const data = json.data;
+        if (data && data.token) {
+            localStorage.setItem('auth_token', data.token);
+            localStorage.setItem('auth_user', JSON.stringify({ username: data.username, role: data.role }));
+        }
+        return data;
     },
 
     async verifyRegisterOtp(email, otp) {
@@ -110,6 +115,30 @@ const SalesAPI = {
         localStorage.removeItem('auth_user');
     },
 
+    async fetchJsonList(url) {
+        const res = await fetch(url, { headers: this.getAuthHeaders() });
+        if (res.status === 401 || res.status === 403) {
+            this.logout();
+            window.dispatchEvent(new Event('auth:expired'));
+            throw new Error('Session expired. Please sign in again.');
+        }
+        if (!res.ok) return [];
+        const json = await res.json();
+        return json.data || [];
+    },
+
+    // Cache eviction — clears stale Spring in-memory cache so next fetch reads fresh DB data
+    async evictAllCaches() {
+        try {
+            await fetch(`${API_BASE}/analytics/cache/evict`, {
+                method: 'POST',
+                headers: this.getAuthHeaders()
+            });
+        } catch (e) {
+            // Ignore — non-critical, next request will read fresh anyway
+        }
+    },
+
     // Health Check
     async checkBackendHealth() {
         try {
@@ -135,9 +164,7 @@ const SalesAPI = {
 
     // 1. Categories
     async getCategories() {
-        const res = await fetch(`${API_BASE}/categories`, { headers: this.getAuthHeaders() });
-        const json = await res.json();
-        return json.data || [];
+        return this.fetchJsonList(`${API_BASE}/categories`);
     },
 
     async getCategoryById(id) {
@@ -181,9 +208,7 @@ const SalesAPI = {
     // 2. Products
     async getProducts(categoryId = null) {
         const url = categoryId ? `${API_BASE}/products?categoryId=${categoryId}` : `${API_BASE}/products`;
-        const res = await fetch(url, { headers: this.getAuthHeaders() });
-        const json = await res.json();
-        return json.data || [];
+        return this.fetchJsonList(url);
     },
 
     async getProductsPage(page = 0, size = 8, sort = 'name', direction = 'asc', categoryId = null, search = '') {
@@ -229,15 +254,11 @@ const SalesAPI = {
 
     // 3. Customers
     async getCustomers() {
-        const res = await fetch(`${API_BASE}/customers`, { headers: this.getAuthHeaders() });
-        const json = await res.json();
-        return json.data || [];
+        return this.fetchJsonList(`${API_BASE}/customers`);
     },
 
     async getCustomersWithStats() {
-        const res = await fetch(`${API_BASE}/customers/stats`, { headers: this.getAuthHeaders() });
-        const json = await res.json();
-        return json.data || [];
+        return this.fetchJsonList(`${API_BASE}/customers/stats`);
     },
 
     async createCustomer(customerData) {
@@ -253,9 +274,7 @@ const SalesAPI = {
 
     // 4. Sales / Orders
     async getSales() {
-        const res = await fetch(`${API_BASE}/sales`, { headers: this.getAuthHeaders() });
-        const json = await res.json();
-        return json.data || [];
+        return this.fetchJsonList(`${API_BASE}/sales`);
     },
 
     async getSaleById(id) {

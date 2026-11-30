@@ -184,6 +184,16 @@ document.addEventListener('DOMContentLoaded', () => {
     localStorage.setItem('user_token', SalesAPI.getToken());
     window.location.href = 'user.html';
   }
+
+  // Handle session expiry: show login modal automatically
+  window.addEventListener('auth:expired', () => {
+    updateAuthUI();
+    showToast('Session expired — please sign in again.', 'error');
+    setTimeout(() => {
+      switchAuthView('login');
+      openModal('loginModal');
+    }, 400);
+  });
 });
 
 // ─── Theme (Light / Dark) ────────────────────────────────────────────────────
@@ -491,8 +501,18 @@ async function handleRegister() {
   if (btn) btn.disabled = true;
   try {
     const data = await SalesAPI.register(fullName, email, password, role);
-    showToast(`Verification OTP sent to ${data.maskedEmail}`, 'info');
-    openOtpStep({ ...data, purpose: 'REGISTER', displayName: fullName });
+    if (data && data.otpRequired) {
+      showToast(`Verification OTP sent to ${data.maskedEmail}`, 'info');
+      openOtpStep({ ...data, purpose: 'REGISTER', displayName: fullName });
+    } else {
+      closeModal('loginModal');
+      updateAuthUI();
+      showToast(`Account created! Signed in as ${data.username} (${data.role})`, 'success');
+      addNotification('Account Created', `Signed in as ${data.username}`);
+      setupRealTimeSync();
+      initRealtimeSSE();
+      loadAllData();
+    }
   } catch (err) {
     errEl.textContent = err.message || 'Registration failed';
     errEl.style.display = 'block';
@@ -790,14 +810,17 @@ async function loadAllData(silent = false) {
     return;
   }
 
+  // Evict stale Spring cache before fetching so we always get fresh DB data
+  await SalesAPI.evictAllCaches().catch(() => {});
+
   try {
     const [categories, products, customers, customerStats, sales, summary, monthlyRev, catSales, topProducts] =
       await Promise.all([
-        SalesAPI.getCategories().catch(() => []),
-        SalesAPI.getProducts().catch(() => []),
-        SalesAPI.getCustomers().catch(() => []),
-        SalesAPI.getCustomersWithStats().catch(() => []),
-        SalesAPI.getSales().catch(() => []),
+        SalesAPI.getCategories().catch(e => { if (!silent) console.warn('categories:', e.message); return []; }),
+        SalesAPI.getProducts().catch(e => { if (!silent) console.warn('products:', e.message); return []; }),
+        SalesAPI.getCustomers().catch(e => { if (!silent) console.warn('customers:', e.message); return []; }),
+        SalesAPI.getCustomersWithStats().catch(e => { if (!silent) console.warn('customerStats:', e.message); return []; }),
+        SalesAPI.getSales().catch(e => { if (!silent) console.warn('sales:', e.message); return []; }),
         SalesAPI.getAnalyticsSummary().catch(() => null),
         SalesAPI.getMonthlyRevenue().catch(() => []),
         SalesAPI.getCategorySales().catch(() => []),
