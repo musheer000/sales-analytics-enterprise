@@ -301,9 +301,10 @@ tbody tr:hover { background:var(--glass); }
 }
 .chat-send-btn:hover { opacity:0.88; }
 .chat-product-attach {
-  padding:6px 12px;border-radius:8px;border:1px solid var(--border2);background:transparent;
-  color:var(--text2);font-size:12px;cursor:pointer;
+  padding:6px 12px;border-radius:8px;border:1px solid var(--border2);background:var(--bg3);
+  color:var(--text);font-size:12px;cursor:pointer;max-width:260px;outline:none;
 }
+.chat-product-attach option, select option { background:var(--bg2);color:var(--text); }
 .chat-product-attach:hover { background:var(--glass2);color:var(--text); }
 .chat-typing { font-size:12px;color:var(--text3);padding:0 16px;margin-bottom:4px;animation:pulse 1.5s infinite; }
 @keyframes pulse { 0%,100%{opacity:0.4} 50%{opacity:1} }
@@ -1288,10 +1289,10 @@ async function loadProducts() {
       cSel.innerHTML = '<option value="">All Countries</option>' +
         countries.map(c => `<option value="${esc(c)}">🌍 ${esc(c)}</option>`).join('');
     }
-    // Populate chat product select
+    // Populate chat product select (show product + owning company)
     const chatSel = document.getElementById('chatProductSelect');
-    chatSel.innerHTML = '<option value="">📦 Attach Product</option>' +
-      allProducts.map(p => `<option value="${p.id}">${p.name}</option>`).join('');
+    chatSel.innerHTML = '<option value="">📦 Attach Product (Routes to Seller)</option>' +
+      allProducts.map(p => `<option value="${p.id}">${esc(p.name)} — ${esc(p.sellerName || 'Platform Owner')}</option>`).join('');
     renderProducts(allProducts);
   } catch(e) {
     showToast('Failed to load products: ' + e.message, 'error');
@@ -1703,7 +1704,16 @@ function attachProductChat(id, name) {
 }
 function attachProduct(val, text) {
   if (!val) return clearProductTag();
-  attachProductChat(Number(val), text.replace('📦 Attach Product','').trim());
+  const prod = allProducts.find(p => p.id === Number(val));
+  const cleanName = prod ? prod.name : text.replace('📦 Attach Product','').trim();
+  attachProductChat(Number(val), cleanName);
+  // Route 1-on-1 DM directly to the product's owning Company/Seller (not all sellers)
+  if (prod && prod.sellerEmail && prod.sellerEmail.toLowerCase() !== (activePeerEmail || '').toLowerCase()) {
+    if (!currentUser || prod.sellerEmail.toLowerCase() !== (currentUser.username || '').toLowerCase()) {
+      openDmThread(prod.sellerEmail, prod.sellerName || prod.sellerEmail);
+      showToast(`Private 1-on-1 chat with ${prod.sellerName || prod.sellerEmail}`, 'info');
+    }
+  }
 }
 function clearProductTag() {
   attachedProductId = null; attachedProductName = null;
@@ -1725,6 +1735,31 @@ async function loadConversations() {
         unreadCount: 0
       });
     }
+    // Collect distinct Company Sellers from marketplace products for 1-on-1 direct messaging
+    const myEmailLower = (currentUser?.username || '').toLowerCase();
+    const companyMap = new Map();
+    allProducts.forEach(p => {
+      if (p.sellerEmail && p.sellerEmail.toLowerCase() !== myEmailLower && !companyMap.has(p.sellerEmail.toLowerCase())) {
+        companyMap.set(p.sellerEmail.toLowerCase(), {
+          email: p.sellerEmail,
+          name: p.sellerName || p.sellerEmail,
+          country: p.originCountry || ''
+        });
+      }
+    });
+    const companiesHtml = companyMap.size
+      ? `<div class="dm-list-head" style="margin-top:10px;border-top:1px solid var(--border)">🏢 Message a Company (1-on-1)</div>` +
+        Array.from(companyMap.values()).map(co => `
+          <button class="dm-item ${co.email.toLowerCase() === activePeerEmail.toLowerCase() ? 'active':''}"
+                  onclick="openDmThread('${esc(co.email)}','${esc(co.name)}')">
+            <div class="dm-item-top">
+              <span>🏢 ${esc(co.name)}</span>
+            </div>
+            <div class="dm-item-sub">Private 1-on-1 • ${esc(co.country || 'Global Seller')}</div>
+          </button>
+        `).join('')
+      : '';
+
     listEl.innerHTML = '<div class="dm-list-head">Your Private Conversations</div>' +
       convos.map(c => `
         <button class="dm-item ${c.peerEmail.toLowerCase() === activePeerEmail.toLowerCase() ? 'active':''}"
@@ -1735,7 +1770,7 @@ async function loadConversations() {
           </div>
           <div class="dm-item-sub">${esc(c.latestMessage || 'No messages yet')}</div>
         </button>
-      `).join('');
+      `).join('') + companiesHtml;
     loadChatThread();
   } catch(e) {
     listEl.innerHTML = '<div class="dm-list-head">Conversations</div><div style="padding:14px;color:var(--text3)">Could not load conversations.</div>';

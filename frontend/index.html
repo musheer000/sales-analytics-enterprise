@@ -580,13 +580,20 @@
             </button>
           </div>
         </div>
+        <div id="companyGroupsSummary" style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px;"></div>
         <div class="card">
-          <div class="card-header" style="border-bottom: 1px solid var(--border);">
+          <div class="card-header" style="border-bottom: 1px solid var(--border);flex-wrap:wrap;gap:10px;">
             <div class="search-wrap">
               <i data-lucide="search"></i>
-              <input type="text" class="search-input" id="productSearch" placeholder="Search products…">
+              <input type="text" class="search-input" id="productSearch" placeholder="Search products, SKU, company, country…">
             </div>
-            <div class="card-actions">
+            <div class="card-actions" style="flex-wrap:wrap;gap:8px;">
+              <select id="productSellerFilter" class="form-control" style="width:auto;min-width:210px;padding:6px 10px;font-size:12.5px;">
+                <option value="">All Companies / Sellers</option>
+              </select>
+              <button class="btn btn-secondary btn-sm active" id="groupByCompanyBtn" title="Toggle grouping by Company / Seller">
+                <i data-lucide="layers"></i> Grouped by Company
+              </button>
               <span class="kpi-badge warning" id="lowStockAlert" style="display:none">
                 <i data-lucide="alert-triangle"></i>
                 Low Stock Alert
@@ -596,9 +603,9 @@
           <div class="table-wrap">
             <table class="data-table" id="productsTable">
               <thead>
-                <tr><th>ID</th><th>Product</th><th>Category</th><th>Price</th><th>Stock</th><th>Status</th><th class="admin-only">Actions</th></tr>
+                <tr><th>ID</th><th>Product</th><th>Company / Seller</th><th>Category</th><th>Price</th><th>Stock</th><th>Status</th><th class="admin-only">Actions</th></tr>
               </thead>
-              <tbody id="productsTableBody"><tr><td colspan="7" class="empty-cell">Loading…</td></tr></tbody>
+              <tbody id="productsTableBody"><tr><td colspan="8" class="empty-cell">Loading…</td></tr></tbody>
             </table>
           </div>
         </div>

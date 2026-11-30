@@ -653,6 +653,15 @@ function initDateFilterBar() {
   });
 
   document.getElementById('productSearch')?.addEventListener('input', () => renderProductsTable());
+  document.getElementById('productSellerFilter')?.addEventListener('change', () => renderProductsTable());
+  document.getElementById('groupByCompanyBtn')?.addEventListener('click', (e) => {
+    groupByCompanyMode = !groupByCompanyMode;
+    const btn = e.currentTarget;
+    btn.classList.toggle('active', groupByCompanyMode);
+    btn.innerHTML = `<i data-lucide="layers"></i> ${groupByCompanyMode ? 'Grouped by Company' : 'Flat List'}`;
+    refreshIcons();
+    renderProductsTable();
+  });
 }
 
 function getFilteredSales() {
@@ -1394,19 +1403,82 @@ function renderCategoriesTable() {
   `).join('');
 }
 
+let groupByCompanyMode = true;
+
+function getCompanyKey(p) {
+  return (p.sellerEmail && p.sellerEmail.trim()) ? p.sellerEmail.trim().toLowerCase() : 'platform-direct';
+}
+
+function getCompanyLabel(p) {
+  return (p.sellerName && p.sellerName.trim()) ? p.sellerName.trim() : 'Platform Direct';
+}
+
 function renderProductsTable() {
   const tbody = document.getElementById('productsTableBody');
   if (!tbody) return;
+
+  // Populate Company / Seller filter dropdown & summary chips
+  const companyMap = new Map();
+  cachedProducts.forEach(p => {
+    const key = getCompanyKey(p);
+    if (!companyMap.has(key)) {
+      companyMap.set(key, {
+        key,
+        name: getCompanyLabel(p),
+        email: p.sellerEmail || 'admin',
+        country: p.originCountry || 'Global',
+        count: 0,
+        totalStock: 0
+      });
+    }
+    const entry = companyMap.get(key);
+    entry.count++;
+    entry.totalStock += Number(p.stockQuantity || 0);
+  });
+
+  const sellerSel = document.getElementById('productSellerFilter');
+  const selectedSeller = sellerSel ? sellerSel.value : '';
+  if (sellerSel) {
+    const prev = sellerSel.value;
+    sellerSel.innerHTML = `<option value="">All Companies (${cachedProducts.length})</option>` +
+      Array.from(companyMap.values())
+        .sort((a, b) => b.count - a.count)
+        .map(c => `<option value="${escapeHtml(c.key)}">${escapeHtml(c.name)} (${c.count})</option>`)
+        .join('');
+    sellerSel.value = prev;
+  }
+
+  const summaryEl = document.getElementById('companyGroupsSummary');
+  if (summaryEl) {
+    summaryEl.innerHTML = Array.from(companyMap.values())
+      .sort((a, b) => b.count - a.count)
+      .map(c => {
+        const isActive = selectedSeller === c.key;
+        return `
+          <button type="button" onclick="filterAdminByCompany('${escapeHtml(c.key)}')"
+                  style="display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:10px;border:1px solid ${isActive ? 'var(--accent)' : 'var(--border)'};background:${isActive ? 'rgba(0,122,255,0.14)' : 'var(--bg-card)'};color:var(--text-primary);cursor:pointer;font-size:12px;">
+            <span>🏢 <strong>${escapeHtml(c.name)}</strong></span>
+            <span class="kpi-badge info">${c.count}</span>
+          </button>`;
+      }).join('');
+  }
+
   const q = (document.getElementById('productSearch')?.value || '').trim().toLowerCase();
-  const list = q
-    ? cachedProducts.filter(p => String(p.name || '').toLowerCase().includes(q) || String(p.sku || '').toLowerCase().includes(q))
-    : cachedProducts;
+  const list = cachedProducts.filter(p => {
+    if (selectedSeller && getCompanyKey(p) !== selectedSeller) return false;
+    if (!q) return true;
+    return String(p.name || '').toLowerCase().includes(q)
+      || String(p.sku || '').toLowerCase().includes(q)
+      || getCompanyLabel(p).toLowerCase().includes(q)
+      || String(p.originCountry || '').toLowerCase().includes(q);
+  });
 
   if (!list.length) {
-    tbody.innerHTML = `<tr><td colspan="7" class="empty-cell">No products found. Add categories first, then add products.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="8" class="empty-cell">No products found. Add categories first, then add products.</td></tr>`;
     return;
   }
-  tbody.innerHTML = list.map(p => {
+
+  const renderRow = p => {
     const stock = Number(p.stockQuantity || 0);
     const statusBadge = stock === 0
       ? `<span class="kpi-badge danger">Out of Stock</span>`
@@ -1417,6 +1489,7 @@ function renderProductsTable() {
       <tr>
         <td>#${p.id}</td>
         <td><strong>${escapeHtml(p.name)}</strong><br><small style="color:var(--text-muted)">${escapeHtml(p.sku || '')}</small></td>
+        <td><strong>${escapeHtml(getCompanyLabel(p))}</strong><br><small style="color:var(--text-muted)">🌍 ${escapeHtml(p.originCountry || 'Global')}</small></td>
         <td>${escapeHtml(p.categoryName || '—')}</td>
         <td><strong>${formatCurrency(p.price || 0)}</strong></td>
         <td>${stock}</td>
@@ -1429,8 +1502,39 @@ function renderProductsTable() {
         </td>
       </tr>
     `;
-  }).join('');
+  };
+
+  if (groupByCompanyMode) {
+    const groups = new Map();
+    list.forEach(p => {
+      const key = getCompanyKey(p);
+      if (!groups.has(key)) groups.set(key, { name: getCompanyLabel(p), email: p.sellerEmail || 'Platform', items: [] });
+      groups.get(key).items.push(p);
+    });
+    tbody.innerHTML = Array.from(groups.values()).map(g => {
+      const totalStock = g.items.reduce((s, x) => s + Number(x.stockQuantity || 0), 0);
+      const headerRow = `
+        <tr style="background:rgba(0,122,255,0.08);">
+          <td colspan="8" style="padding:10px 14px;font-weight:700;border-top:2px solid var(--border);">
+            🏢 ${escapeHtml(g.name)}
+            <span style="font-weight:400;font-size:12px;color:var(--text-muted);margin-left:8px;">(${escapeHtml(g.email)})</span>
+            <span class="kpi-badge info" style="margin-left:10px;">${g.items.length} products</span>
+            <span class="kpi-badge positive" style="margin-left:6px;">${totalStock.toLocaleString()} total stock</span>
+          </td>
+        </tr>`;
+      return headerRow + g.items.map(renderRow).join('');
+    }).join('');
+  } else {
+    tbody.innerHTML = list.map(renderRow).join('');
+  }
 }
+
+window.filterAdminByCompany = function (key) {
+  const sel = document.getElementById('productSellerFilter');
+  if (!sel) return;
+  sel.value = sel.value === key ? '' : key;
+  renderProductsTable();
+};
 
 function renderCustomersTable() {
   const tbody = document.getElementById('customersTableBody');
