@@ -1880,3 +1880,27 @@ body:not(.is-admin) .admin-only {
   .page-header-row { flex-direction: column; align-items: flex-start; gap: 10px; }
   .table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
 }
+
+/* ── Smooth Live Animations & Hover Micro-Interactions ── */
+@keyframes adminFadeIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes adminPulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(52, 199, 89, 0.55); }
+  50% { box-shadow: 0 0 0 6px rgba(52, 199, 89, 0); }
+}
+.tab-panel.active {
+  animation: adminFadeIn 0.24s ease-out;
+}
+.kpi-card {
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease, border-color 0.22s ease;
+}
+.kpi-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 10px 26px rgba(0, 122, 255, 0.14);
+  border-color: rgba(0, 122, 255, 0.35);
+}
+.live-pill-dot, .server-dot.online {
+  animation: adminPulse 1.8s infinite;
+}
